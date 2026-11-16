@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSINT Connection Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#0d1320; --panel:#131b2c; --card:#18223a; --card2:#1d2944; --border:#2a3856;
+    --text:#e6ebf5; --muted:#8fa0bf; --accent:#3b82f6; --accent2:#2563eb; --danger:#ef4444;
+    --ok:#22c55e; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",Roboto,Helvetica,Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--panel);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+  .titlebar{display:flex;align-items:center;gap:10px}
+  .titlebar h1{font-size:15px;letter-spacing:.12em;margin:0;font-weight:600;text-transform:uppercase}
+  .titlebar .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.25)}
+  #menuBtn{display:none;margin-left:auto}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .toolbar input[type=text]{background:var(--card);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:6px;font-size:13px;outline:none}
+  .toolbar input[type=text]:focus{border-color:var(--accent)}
+  #q{flex:2 1 260px;min-width:160px}
+  #lbl{flex:1 1 140px;min-width:110px}
+  button{background:var(--card2);color:var(--text);border:1px solid var(--border);padding:7px 12px;border-radius:6px;font-size:12.5px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--accent);background:#233255}
+  button.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  button.primary:hover{background:var(--accent)}
+  button.danger:hover{border-color:var(--danger);background:rgba(239,68,68,.15)}
+  button.sm{padding:4px 9px;font-size:11.5px}
+  .sep{width:1px;height:24px;background:var(--border);margin:0 2px}
+  main{flex:1;display:flex;min-height:0}
+  aside{width:360px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+  .sec{padding:10px 12px;border-bottom:1px solid var(--border)}
+  .sec h2{margin:0 0 8px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+  .stat b{display:block;font-size:15px}
+  .stat span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .scroll{overflow-y:auto;min-height:0}
+  #locSec{flex:1 1 55%;display:flex;flex-direction:column;min-height:0}
+  #conSec{flex:1 1 35%;display:flex;flex-direction:column;min-height:0;border-bottom:none}
+  #locList,#conList{overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px 10px}
+  .card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:#1b2b52}
+  .card .tag{font-size:10.5px;letter-spacing:.1em;color:var(--accent);font-weight:600}
+  .card .name{font-weight:600;margin:1px 0}
+  .card .addr{color:var(--muted);font-size:12px;word-break:break-word}
+  .card .coord{font-family:Consolas,Menlo,monospace;font-size:12px;margin:2px 0 6px}
+  .card .btns{display:flex;gap:6px}
+  .empty{color:var(--muted);font-size:12.5px;padding:4px 2px}
+  #results{display:none}
+  #results .card{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  #results .card .txt{font-size:12.5px;word-break:break-word}
+  #results .card .txt small{color:var(--muted);font-family:Consolas,monospace}
+  #map{flex:1;min-width:0;background:#0a0f1a}
+  #status{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2000;max-width:90vw;padding:9px 16px;border-radius:8px;background:var(--card2);border:1px solid var(--border);box-shadow:0 6px 24px rgba(0,0,0,.45);font-size:13px;display:none}
+  #status.ok{border-color:var(--ok)} #status.err{border-color:var(--danger)} #status.warn{border-color:var(--warn)} #status.info{border-color:var(--accent)}
+  .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--accent2);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+  .pin span{transform:rotate(45deg);color:#fff;font-weight:700;font-size:12px}
+  .pin.sel{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.35),0 2px 6px rgba(0,0,0,.5)}
+  .distlbl{background:rgba(13,19,32,.92);color:#cfe0ff;border:1px solid var(--accent);border-radius:10px;padding:1px 8px;font-size:11.5px;font-weight:600;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block}
+  .leaflet-popup-content-wrapper{background:var(--card);color:var(--text);border:1px solid var(--border)}
+  .leaflet-popup-tip{background:var(--card)}
+  .leaflet-popup-content{margin:10px 12px;font-size:12.5px}
+  .leaflet-popup-content .pl{font-weight:700;font-size:13.5px}
+  .leaflet-popup-content .pa{color:var(--muted);margin:2px 0}
+  .leaflet-popup-content .pc{font-family:Consolas,monospace}
+  .leaflet-container a.leaflet-popup-close-button{color:var(--muted)}
+  .leaflet-tooltip{background:var(--card);color:var(--text);border:1px solid var(--border)}
+  .leaflet-tooltip-top:before{border-top-color:var(--border)}
+  @media (max-width:820px){
+    #menuBtn{display:inline-block}
+    aside{position:absolute;z-index:1500;top:0;bottom:0;left:0;width:min(92vw,360px);transform:translateX(-102%);transition:transform .2s;box-shadow:6px 0 24px rgba(0,0,0,.5)}
+    aside.open{transform:none}
+    main{position:relative}
+  }
+  @media (max-width:820px){ .sep{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <div class="titlebar">
+    <span class="dot"></span><h1>OSINT Connection Map</h1>
+    <button id="menuBtn" type="button">☰ Panel</button>
+  </div>
+  <div class="toolbar">
+    <input type="text" id="q" placeholder="Address, city, landmark, pincode or lat, lon" autocomplete="off">
+    <input type="text" id="lbl" placeholder="Label (optional)" autocomplete="off">
+    <button class="primary" id="addBtn" type="button">Add</button>
+    <button class="primary" id="connectBtn" type="button">Connect Selected</button>
+    <span class="sep"></span>
+    <button id="fitBtn" type="button">Fit All</button>
+    <button id="undoBtn" type="button">Undo Last</button>
+    <button class="danger" id="clearBtn" type="button">Clear All</button>
+    <span class="sep"></span>
+    <button id="exportBtn" type="button">Export</button>
+    <button id="importBtn" type="button">Import</button>
+    <button id="saveBtn" type="button">Save Project</button>
+    <button class="danger" id="clearProjBtn" type="button">Clear Project</button>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+  </div>
+</header>
+<main>
+  <aside id="side">
+    <div class="sec">
+      <h2>Statistics</h2>
+      <div class="stats">
+        <div class="stat"><b id="stLoc">0</b><span>Locations</span></div>
+        <div class="stat"><b id="stCon">0</b><span>Connections</span></div>
+        <div class="stat"><b id="stDist">0 m</b><span>Total distance</span></div>
+      </div>
+    </div>
+    <div class="sec" id="results"><h2>Search results</h2><div id="resList" style="display:flex;flex-direction:column;gap:8px"></div></div>
+    <div class="sec" id="locSec"><h2>Locations</h2><div id="locList"></div></div>
+    <div class="sec" id="conSec"><h2>Connections</h2><div id="conList"></div></div>
+  </aside>
+  <div id="map"></div>
+</main>
+<div id="status" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var STORE_KEY = "osint_connection_map_v1";
+  var DEFAULT_VIEW = {center:[22.5726, 88.3639], zoom:11};
+
+  var state = { locations:[], connections:[], nextId:1, labelCounter:0, selected:[], history:[] };
+  var markers = {};        // id -> L.marker
+  var lineLayer = null;
+  var pending = [];        // pending search results
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  // ---------- Map ----------
+  var map = L.map("map", {zoomControl:true}).setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  lineLayer = L.layerGroup().addTo(map);
+
+  // ---------- Helpers ----------
+  var statusTimer = null;
+  function setStatus(msg, type, sticky){
+    var el = $("status");
+    el.textContent = msg;
+    el.className = type || "info";
+    el.style.display = "block";
+    clearTimeout(statusTimer);
+    if(!sticky) statusTimer = setTimeout(function(){ el.style.display = "none"; }, 5000);
+  }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function fmtCoord(v){ return Number(v).toFixed(6); }
+  function toRad(d){ return d * Math.PI / 180; }
+  function haversine(lat1, lon1, lat2, lon2){
+    var R = 6371008.8;
+    var dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+    var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+  function fmtDist(m){
+    if(m < 1000) return Math.round(m) + " m";
+    return (m/1000).toFixed(2) + " km";
+  }
+  function getLoc(id){
+    for(var i=0;i<state.locations.length;i++) if(state.locations[i].id === id) return state.locations[i];
+    return null;
+  }
+  function indexOfLoc(id){
+    for(var i=0;i<state.locations.length;i++) if(state.locations[i].id === id) return i;
+    return -1;
+  }
+  function connDist(c){
+    var a = getLoc(c.from), b = getLoc(c.to);
+    if(!a || !b) return 0;
+    return haversine(a.lat, a.lon, b.lat, b.lon);
+  }
+  function hasConn(a, b){
+    return state.connections.some(function(c){ return (c.from===a && c.to===b) || (c.from===b && c.to===a); });
+  }
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // ---------- Persistence ----------
+  function serialize(){
+    var c = map.getCenter();
+    return {
+      locations: state.locations.map(function(l){ return {id:l.id, label:l.label, address:l.address, lat:l.lat, lon:l.lon}; }),
+      connections: state.connections.map(function(c){ return {from:c.from, to:c.to}; }),
+      map: {lat:c.lat, lon:c.lng, zoom:map.getZoom()},
+      meta: {nextId:state.nextId, labelCounter:state.labelCounter}
+    };
+  }
+  function autosave(){
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(serialize())); return true; }
+    catch(e){ return false; }
+  }
+  var moveTimer = null;
+  map.on("moveend", function(){ clearTimeout(moveTimer); moveTimer = setTimeout(autosave, 400); });
+
+  function validateProject(data){
+    if(!data || typeof data !== "object") throw new Error("File is not a valid project.");
+    if(!Array.isArray(data.locations)) throw new Error("Missing \"locations\" array.");
+    var seen = {}, locs = [];
+    data.locations.forEach(function(l, i){
+      var id = Number(l && l.id);
+      var lat = Number(l && l.lat), lon = Number(l && (l.lon !== undefined ? l.lon : l.lng));
+      if(!isFinite(id) || seen[id]) throw new Error("Location #" + (i+1) + " has a missing or duplicate id.");
+      if(!isFinite(lat) || lat < -90 || lat > 90 || !isFinite(lon) || lon < -180 || lon > 180)
+        throw new Error("Location #" + (i+1) + " has invalid coordinates.");
+      seen[id] = true;
+      locs.push({id:id, label:String(l.label || ("Location " + pad(i+1))), address:String(l.address || ""), lat:lat, lon:lon});
+    });
+    var conns = [], keys = {};
+    (Array.isArray(data.connections) ? data.connections : []).forEach(function(c){
+      var f = Number(c && c.from), t = Number(c && c.to);
+      if(!seen[f] || !seen[t] || f === t) return;
+      var k = Math.min(f,t) + "-" + Math.max(f,t);
+      if(keys[k]) return;
+      keys[k] = true;
+      conns.push({from:f, to:t});
+    });
+    return {locations:locs, connections:conns};
+  }
+  function applyProject(data, fitIfNoView){
+    var v = validateProject(data);
+    state.locations = v.locations;
+    state.connections = v.connections;
+    var maxId = 0;
+    v.locations.forEach(function(l){ if(l.id > maxId) maxId = l.id; });
+    state.nextId = Math.max(maxId + 1, Number(data.meta && data.meta.nextId) || 0);
+    state.labelCounter = Math.max(v.locations.length, Number(data.meta && data.meta.labelCounter) || 0);
+    state.selected = [];
+    state.history = [];
+    renderAll();
+    var m = data.map;
+    if(m && isFinite(Number(m.lat)) && isFinite(Number(m.lon)) && isFinite(Number(m.zoom))){
+      map.setView([Number(m.lat), Number(m.lon)], Number(m.zoom));
+    } else if(fitIfNoView){
+      fitAll(true);
+    }
+  }
+
+  // ---------- Rendering ----------
+  function makeIcon(num, selected){
+    return L.divIcon({
+      className:"",
+      html:'<div class="pin' + (selected ? " sel" : "") + '"><span>' + num + '</span></div>',
+      iconSize:[28,28], iconAnchor:[14,28], popupAnchor:[0,-26]
+    });
+  }
+  function popupContent(l){
+    var d = el("div");
+    d.appendChild(el("div","pl", l.label));
+    d.appendChild(el("div","pa", l.address || "—"));
+    d.appendChild(el("div","pc", fmtCoord(l.lat) + ", " + fmtCoord(l.lon)));
+    return d;
+  }
+  function rebuildMarkers(){
+    Object.keys(markers).forEach(function(k){ map.removeLayer(markers[k]); });
+    markers = {};
+    state.locations.forEach(function(l, i){
+      var m = L.marker([l.lat, l.lon], {icon:makeIcon(i+1, state.selected.indexOf(l.id) >= 0), title:l.label}).addTo(map);
+      m.bindPopup(popupContent(l));
+      m.on("click", function(){ toggleSelect(l.id); });
+      markers[l.id] = m;
+    });
+  }
+  function updateMarkerIcons(){
+    state.locations.forEach(function(l, i){
+      if(markers[l.id]) markers[l.id].setIcon(makeIcon(i+1, state.selected.indexOf(l.id) >= 0));
+    });
+  }
+  function rebuildLines(){
+    lineLayer.clearLayers();
+    state.connections.forEach(function(c){
+      var a = getLoc(c.from), b = getLoc(c.to);
+      if(!a || !b) return;
+      var d = haversine(a.lat, a.lon, b.lat, b.lon);
+      var line = L.polyline([[a.lat,a.lon],[b.lat,b.lon]], {color:"#60a5fa", weight:3, opacity:.9, dashArray:null}).addTo(lineLayer);
+      line.bindTooltip(a.label + " ↔ " + b.label + " — " + fmtDist(d), {sticky:true});
+      var mid = [(a.lat+b.lat)/2, (a.lon+b.lon)/2];
+      L.marker(mid, {
+        interactive:false, keyboard:false,
+        icon:L.divIcon({className:"", html:'<span class="distlbl"></span>', iconSize:[0,0]})
+      }).addTo(lineLayer);
+      var last = lineLayer.getLayers();
+      var lblMarker = last[last.length-1];
+      var node = lblMarker.getElement();
+      if(node && node.firstChild) node.firstChild.textContent = fmtDist(d);
+    });
+  }
+  function renderLocList(){
+    var box = $("locList");
+    box.textContent = "";
+    if(!state.locations.length){
+      box.appendChild(el("div","empty","No locations yet. Search above to add one."));
+      return;
+    }
+    state.locations.forEach(function(l, i){
+      var sel = state.selected.indexOf(l.id) >= 0;
+      var card = el("div","card" + (sel ? " sel" : ""));
+      card.appendChild(el("div","tag","LOCATION " + pad(i+1)));
+      card.appendChild(el("div","name", l.label));
+      card.appendChild(el("div","addr", l.address || "—"));
+      card.appendChild(el("div","coord", fmtCoord(l.lat) + ", " + fmtCoord(l.lon)));
+      var btns = el("div","btns");
+      var bs = el("button","sm", sel ? "Deselect" : "Select"); bs.type = "button";
+      bs.addEventListener("click", function(){ toggleSelect(l.id); });
+      var bf = el("button","sm","Focus"); bf.type = "button";
+      bf.addEventListener("click", function(){ focusLoc(l.id); });
+      var br = el("button","sm danger","Remove"); br.type = "button";
+      br.addEventListener("click", function(){ removeLoc(l.id); });
+      btns.appendChild(bs); btns.appendChild(bf); btns.appendChild(br);
+      card.appendChild(btns);
+      box.appendChild(card);
+    });
+  }
+  function renderConList(){
+    var box = $("conList");
+    box.textContent = "";
+    if(!state.connections.length){
+      box.appendChild(el("div","empty","No connections. Select two locations and click Connect Selected."));
+      return;
+    }
+    state.connections.forEach(function(c, i){
+      var a = getLoc(c.from), b = getLoc(c.to);
+      if(!a || !b) return;
+      var card = el("div","card");
+      card.appendChild(el("div","name", a.label + " ↔ " + b.label));
+      card.appendChild(el("div","coord","Distance: " + fmtDist(connDist(c))));
+      var btns = el("div","btns");
+      var bf = el("button","sm","Focus"); bf.type = "button";
+      bf.addEventListener("click", function(){ focusConn(c); });
+      var bd = el("button","sm danger","Delete"); bd.type = "button";
+      bd.addEventListener("click", function(){ deleteConn(c); });
+      btns.appendChild(bf); btns.appendChild(bd);
+      card.appendChild(btns);
+      box.appendChild(card);
+    });
+  }
+  function renderStats(){
+    var total = 0;
+    state.connections.forEach(function(c){ total += connDist(c); });
+    $("stLoc").textContent = state.locations.length;
+    $("stCon").textContent = state.connections.length;
+    $("stDist").textContent = fmtDist(total);
+  }
+  function renderResults(){
+    var sec = $("results"), list = $("resList");
+    list.textContent = "";
+    if(!pending.length){ sec.style.display = "none"; return; }
+    sec.style.display = "block";
+    pending.forEach(function(r){
+      var card = el("div","card");
+      var txt = el("div","txt");
+      txt.appendChild(document.createTextNode(r.display));
+      txt.appendChild(el("br"));
+      txt.appendChild(el("small", null, fmtCoord(r.lat) + ", " + fmtCoord(r.lon) + "  ·  " + r.source));
+      var add = el("button","sm primary","Add"); add.type = "button";
+      add.addEventListener("click", function(){
+        addLocation(r.lat, r.lon, r.display, $("lbl").value.trim());
+        pending = []; renderResults();
+        $("q").value = ""; $("lbl").value = "";
+      });
+      card.appendChild(txt); card.appendChild(add);
+      list.appendChild(card);
+    });
+    var dismiss = el("button","sm","Dismiss results"); dismiss.type = "button";
+    dismiss.addEventListener("click", function(){ pending = []; renderResults(); });
+    list.appendChild(dismiss);
+  }
+  function renderAll(){
+    rebuildMarkers();
+    rebuildLines();
+    renderLocList();
+    renderConList();
+    renderStats();
+    autosave();
+  }
+  function renderSelectionChange(){
+    updateMarkerIcons();
+    renderLocList();
+  }
+
+  // ---------- Core actions ----------
+  function addLocation(lat, lon, address, label){
+    if(!label){
+      state.labelCounter += 1;
+      label = "Location " + pad(state.labelCounter);
+    }
+    var loc = {id:state.nextId++, label:label, address:address || "", lat:lat, lon:lon};
+    state.locations.push(loc);
+    state.history.push({type:"loc", id:loc.id});
+    renderAll();
+    map.setView([lat, lon], Math.max(map.getZoom(), 13));
+    if(markers[loc.id]) markers[loc.id].openPopup();
+    setStatus("Location added successfully.", "ok");
+    return loc;
+  }
+  function toggleSelect(id){
+    var i = state.selected.indexOf(id);
+    if(i >= 0) state.selected.splice(i,1);
+    else state.selected.push(id);
+    renderSelectionChange();
+  }
+  function focusLoc(id){
+    var l = getLoc(id);
+    if(!l) return;
+    map.setView([l.lat, l.lon], Math.max(map.getZoom(), 15));
+    if(markers[id]) markers[id].openPopup();
+    closeMenuOnMobile();
+  }
+  function focusConn(c){
+    var a = getLoc(c.from), b = getLoc(c.to);
+    if(!a || !b) return;
+    map.fitBounds([[a.lat,a.lon],[b.lat,b.lon]], {padding:[80,80], maxZoom:16});
+    closeMenuOnMobile();
+  }
+  function removeLoc(id){
+    var i = indexOfLoc(id);
+    if(i < 0) return;
+    var name = state.locations[i].label;
+    state.locations.splice(i,1);
+    state.connections = state.connections.filter(function(c){ return c.from !== id && c.to !== id; });
+    state.selected = state.selected.filter(function(s){ return s !== id; });
+    state.history = state.history.filter(function(h){ return !(h.type === "loc" && h.id === id); });
+    renderAll();
+    setStatus("Removed " + name + " and its connections.", "info");
+  }
+  function deleteConn(c){
+    state.connections = state.connections.filter(function(x){ return x !== c; });
+    state.history = state.history.filter(function(h){ return !(h.type === "conn" && h.ref === c); });
+    rebuildLines(); renderConList(); renderStats(); autosave();
+    setStatus("Connection deleted.", "info");
+  }
+  function connectSelected(){
+    if(state.selected.length !== 2){
+      setStatus("Select exactly two locations to connect (currently " + state.selected.length + " selected).", "warn");
+      return;
+    }
+    var a = state.selected[0], b = state.selected[1];
+    if(hasConn(a,b)){
+      setStatus("These two locations are already connected.", "warn");
+      return;
+    }
+    var c = {from:a, to:b};
+    state.connections.push(c);
+    state.history.push({type:"conn", ref:c});
+    state.selected = [];
+    rebuildLines(); renderLocList(); updateMarkerIcons(); renderConList(); renderStats(); autosave();
+    setStatus("Connection created: " + fmtDist(connDist(c)), "ok");
+  }
+  function undoLast(){
+    var h = state.history.pop();
+    if(!h){ setStatus("Nothing to undo.", "warn"); return; }
+    if(h.type === "loc"){
+      var i = indexOfLoc(h.id);
+      if(i >= 0){
+        state.locations.splice(i,1);
+        state.connections = state.connections.filter(function(c){ return c.from !== h.id && c.to !== h.id; });
+        state.selected = state.selected.filter(function(s){ return s !== h.id; });
+      }
+      renderAll();
+      setStatus("Undid last added location.", "info");
+    } else {
+      state.connections = state.connections.filter(function(c){ return c !== h.ref; });
+      rebuildLines(); renderConList(); renderStats(); autosave();
+      setStatus("Undid last connection.", "info");
+    }
+  }
+  function fitAll(silent){
+    if(!state.locations.length){
+      map.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom);
+      if(!silent) setStatus("No locations to fit.", "warn");
+      return;
+    }
+    if(state.locations.length === 1){
+      map.setView([state.locations[0].lat, state.locations[0].lon], 14);
+      return;
+    }
+    var pts = state.locations.map(function(l){ return [l.lat, l.lon]; });
+    map.fitBounds(pts, {padding:[60,60], maxZoom:17});
+  }
+  function resetState(){
+    state.locations = []; state.connections = []; state.nextId = 1; state.labelCounter = 0;
+    state.selected = []; state.history = [];
+    pending = []; renderResults();
+    renderAll();
+  }
+
+  // ---------- Geocoding ----------
+  function fetchJSON(url, timeoutMs){
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs || 12000) : null;
+    return fetch(url, {headers:{"Accept":"application/json"}, signal: ctrl ? ctrl.signal : undefined})
+      .then(function(r){
+        if(timer) clearTimeout(timer);
+        if(!r.ok){
+          var err = new Error("HTTP " + r.status);
+          err.status = r.status;
+          throw err;
+        }
+        return r.json();
+      }, function(e){
+        if(timer) clearTimeout(timer);
+        var err = new Error(e && e.name === "AbortError" ? "Timed out" : "Network error");
+        err.network = true;
+        throw err;
+      });
+  }
+  function parseCoords(text){
+    var m = text.trim().match(/^\(?\s*([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)\s*\)?$/);
+    if(!m) return null;
+    return {lat:parseFloat(m[1]), lon:parseFloat(m[2])};
+  }
+  function looksLikeCoordAttempt(text){
+    return /^\(?\s*[+-]?\d+(?:\.\d+)?\s*[,;]\s*[+-]?\d+(?:\.\d+)?\s*\)?$/.test(text.trim());
+  }
+  function nominatim(query){
+    var url;
+    if(/^\d{6}$/.test(query)){
+      url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=en" +
+            "&postalcode=" + encodeURIComponent(query) + "&countrycodes=in";
+    } else {
+      url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=en&q=" + encodeURIComponent(query);
+    }
+    return fetchJSON(url).then(function(data){
+      if(!Array.isArray(data)) return [];
+      return data.map(function(r){
+        return {lat:parseFloat(r.lat), lon:parseFloat(r.lon), display:r.display_name || (r.name || query), source:"Nominatim"};
+      });
+    });
+  }
+  function photon(query){
+    var q = /^\d{6}$/.test(query) ? (query + " India") : query;
+    var url = "https://photon.komoot.io/api/?lang=en&limit=5&q=" + encodeURIComponent(q);
+    return fetchJSON(url).then(function(data){
+      var feats = (data && data.features) || [];
+      return feats.map(function(f){
+        var p = f.properties || {}, g = f.geometry && f.geometry.coordinates;
+        if(!g || g.length < 2) return null;
+        var street = [p.housenumber, p.street].filter(Boolean).join(" ");
+        var parts = [p.name, street, p.district, p.locality, p.city, p.county, p.state, p.postcode, p.country].filter(Boolean);
+        var uniq = parts.filter(function(x, i){ return parts.indexOf(x) === i; });
+        return {lat:Number(g[1]), lon:Number(g[0]), display:uniq.join(", ") || q, source:"Photon"};
+      }).filter(function(r){ return r && isFinite(r.lat) && isFinite(r.lon); });
+    });
+  }
+  function dedupe(list){
+    var seen = {};
+    return list.filter(function(r){
+      var k = r.lat.toFixed(4) + "," + r.lon.toFixed(4);
+      if(seen[k]) return false;
+      seen[k] = true;
+      return true;
+    }).slice(0,5);
+  }
+  function geocode(query){
+    var problems = [];
+    setStatus("Searching for location (OpenStreetMap Nominatim)...", "info", true);
+    return nominatim(query).then(function(res){
+      if(res.length) return dedupe(res);
+      problems.push("Nominatim: no results");
+      return fallback();
+    }, function(e){
+      problems.push("Nominatim: " + (e.status === 429 ? "rate limited" : e.message));
+      return fallback();
+    });
+    function fallback(){
+      setStatus("Trying fallback geocoder (Photon)...", "info", true);
+      return photon(query).then(function(res){
+        if(res.length) return dedupe(res);
+        problems.push("Photon: no results");
+        return {empty:true, problems:problems};
+      }, function(e){
+        problems.push("Photon: " + (e.status === 429 ? "rate limited" : e.message));
+        return {empty:true, problems:problems};
+      });
+    }
+  }
+
+  var busy = false;
+  function handleAdd(){
+    if(busy) return;
+    var text = $("q").value.trim();
+    var label = $("lbl").value.trim();
+    if(!text){ setStatus("Enter an address, place, pincode or coordinates first.", "warn"); return; }
+
+    var c = parseCoords(text);
+    if(c){
+      if(c.lat < -90 || c.lat > 90 || c.lon < -180 || c.lon > 180){
+        setStatus("Invalid coordinates. Latitude must be -90 to 90 and longitude -180 to 180.", "err");
+        return;
+      }
+      pending = []; renderResults();
+      addLocation(c.lat, c.lon, "Coordinates " + fmtCoord(c.lat) + ", " + fmtCoord(c.lon), label);
+      $("q").value = ""; $("lbl").value = "";
+      return;
+    }
+    if(looksLikeCoordAttempt(text)){
+      setStatus("Invalid coordinates.", "err");
+      return;
+    }
+
+    busy = true; $("addBtn").disabled = true;
+    geocode(text).then(function(res){
+      busy = false; $("addBtn").disabled = false;
+      if(res.empty){
+        var probs = res.problems.join("; ");
+        var networkIssue = /Network error|Timed out|HTTP|rate limited/.test(probs) && !/Nominatim: no results/.test(probs) && !/Photon: no results/.test(probs);
+        if(networkIssue){
+          setStatus("Could not contact geocoding service. (" + probs + ")", "err", true);
+        } else {
+          setStatus("Location not found. Try adding city/state/country. (" + probs + ")", "err", true);
+        }
+        pending = []; renderResults();
+        return;
+      }
+      if(res.length === 1){
+        pending = []; renderResults();
+        addLocation(res[0].lat, res[0].lon, res[0].display, label);
+        $("q").value = ""; $("lbl").value = "";
+        return;
+      }
+      pending = res; renderResults();
+      setStatus("Multiple results found. Select one.", "warn", true);
+      if(window.innerWidth <= 820) $("side").classList.add("open");
+    });
+  }
+
+  // ---------- Export / Import ----------
+  function doExport(){
+    if(!state.locations.length){ setStatus("Nothing to export yet.", "warn"); return; }
+    var data = serialize();
+    var blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var d = new Date();
+    a.href = url;
+    a.download = "osint-connection-map-" + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + ".json";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    setStatus("Project exported as JSON.", "ok");
+  }
+  function doImport(file){
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onerror = function(){ setStatus("Could not read the selected file.", "err"); };
+    reader.onload = function(){
+      try{
+        var data = JSON.parse(reader.result);
+        if(state.locations.length && !window.confirm("Importing will replace the current map. Continue?")) return;
+        applyProject(data, true);
+        setStatus("Imported " + state.locations.length + " locations and " + state.connections.length + " connections.", "ok");
+      }catch(e){
+        setStatus("Import failed: " + (e && e.message ? e.message : "invalid file"), "err");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------- Mobile menu ----------
+  function closeMenuOnMobile(){ if(window.innerWidth <= 820) $("side").classList.remove("open"); }
+
+  // ---------- Events ----------
+  $("addBtn").addEventListener("click", handleAdd);
+  $("q").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); handleAdd(); } });
+  $("lbl").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); handleAdd(); } });
+  $("connectBtn").addEventListener("click", connectSelected);
+  $("fitBtn").addEventListener("click", function(){ fitAll(false); });
+  $("undoBtn").addEventListener("click", undoLast);
+  $("clearBtn").addEventListener("click", function(){
+    if(!state.locations.length){ setStatus("Map is already empty.", "info"); return; }
+    if(window.confirm("Remove all locations and connections from the map?")){
+      resetState();
+      setStatus("Map cleared.", "info");
+    }
+  });
+  $("exportBtn").addEventListener("click", doExport);
+  $("importBtn").addEventListener("click", function(){ $("importFile").click(); });
+  $("importFile").addEventListener("change", function(e){
+    doImport(e.target.files && e.target.files[0]);
+    e.target.value = "";
+  });
+  $("saveBtn").addEventListener("click", function(){
+    if(autosave()) setStatus("Project saved to this browser.", "ok");
+    else setStatus("Could not save: browser storage is unavailable. Use Export instead.", "err");
+  });
+  $("clearProjBtn").addEventListener("click", function(){
+    if(window.confirm("Clear the project and delete the saved copy in this browser?")){
+      resetState();
+      try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+      map.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom);
+      setStatus("Project cleared.", "info");
+    }
+  });
+  $("menuBtn").addEventListener("click", function(){ $("side").classList.toggle("open"); });
+  window.addEventListener("resize", function(){ map.invalidateSize(); });
+
+  // ---------- Init ----------
+  (function init(){
+    var raw = null;
+    try{ raw = localStorage.getItem(STORE_KEY); }catch(e){}
+    if(raw){
+      try{
+        applyProject(JSON.parse(raw), true);
+        if(state.locations.length) setStatus("Restored saved project: " + state.locations.length + " locations, " + state.connections.length + " connections.", "info");
+        return;
+      }catch(e){}
+    }
+    renderAll();
+  })();
+})();
+</script>
+</body>
+</html>
