@@ -413,6 +413,10 @@ def _run_health_check(force=False):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # HTTP/1.1 keep-alive: required behind Render's proxy, where HTTP/1.0
+    # responses to POST requests can hang. Every response sets Content-Length.
+    protocol_version = "HTTP/1.1"
+
     def _accepts_gz(self):
         return "gzip" in self.headers.get("Accept-Encoding", "")
 
