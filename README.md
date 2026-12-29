@@ -79,19 +79,54 @@ restarts. Set a different port with `-e PORT=9000 -p 9000:9000`.
 
 ## Configuration
 
-The server reads two optional environment variables:
+The server reads these optional environment variables:
 
-| Variable    | Default | Purpose                            |
-|-------------|---------|------------------------------------|
-| `PORT`      | `8080`  | HTTP port to bind.                 |
-| `CACHE_TTL` | `3600`  | Result-cache lifetime, in seconds. |
+| Variable              | Default | Purpose                                                        |
+|-----------------------|---------|----------------------------------------------------------------|
+| `PORT`                | `8080`  | HTTP port to bind (`0.0.0.0:$PORT`).                           |
+| `CACHE_TTL`           | `3600`  | Result-cache lifetime, in seconds.                             |
+| `TEAM_INTEL_PASSWORD` | unset   | When set, the whole dashboard/API requires this password.     |
+| `TEAM_INTEL_SECRET`   | unset   | Optional session-cookie signing secret (derived if unset).    |
 
 ```bash
 PORT=9000 CACHE_TTL=600 python server.py
 ```
 
 Every tool works with no API key, account, or token — there is nothing to configure
-before running.
+before running locally.
+
+### Password protection (required for public deployment)
+
+Without a password, anyone who can reach the server can run all 439 tools and
+see history/cases. For any public deployment (for example Render), always set
+a strong password as an environment variable — never put the password value in
+code, this README, or the Git repository:
+
+```bash
+TEAM_INTEL_PASSWORD='choose-a-strong-password' python server.py
+```
+
+Then open <http://localhost:8080>, log in at `/login`, and use **Logout** in the
+status bar when done. Sessions last 7 days. All pages and APIs are protected;
+only `/login` and a minimal public `/healthz` (`{"ok": true}`, for hosting
+health checks) are reachable without logging in. When
+`TEAM_INTEL_PASSWORD` is unset/empty, login is disabled for local use only.
+
+### Deploy on Render (free)
+
+Create a Render **Web Service** from this GitHub repository with:
+
+| Field          | Value                          |
+|----------------|--------------------------------|
+| Runtime        | Python                         |
+| Build command  | `pip install -r requirements.txt` |
+| Start command  | `python server.py`             |
+| Health check   | `/healthz`                     |
+| Environment    | `TEAM_INTEL_PASSWORD` = your strong password (required) |
+
+Note: Render's free web services sleep after about 15 minutes without a
+request, so the first visit after idle time can take about a minute while the
+service wakes up. That is sleeping, not down.
 
 ## Dependencies
 
