@@ -4,6 +4,8 @@ Based on OSINT Terminal by Rojan Sapkota (MIT License). Serves the dashboard and
 tool registry in osint.py.
 
 Routes:
+  GET /healthz                   -> public {"ok": true} (Render health check)
+  GET|POST /login, GET /logout   -> password login (only when TEAM_INTEL_PASSWORD is set)
   GET /                          -> dashboard (index.html)
   GET /api/tools                 -> registry metadata {tool: {label, accepts, desc}}
   GET /api/run/<tool>?q=...      -> run one tool, return its JSON result
@@ -20,6 +22,8 @@ Routes:
 """
 import gzip
 import hashlib
+import hmac
+import html
 import json
 import os
 import re
@@ -41,6 +45,89 @@ PORT = int(os.environ.get("PORT", "8080"))
 CASES_DIR = os.path.join(HERE, "cases")
 CACHE_DIR = os.path.join(HERE, "data", "cache")
 CACHE_TTL = int(os.environ.get("CACHE_TTL", "3600"))  # seconds, default 1 hour
+
+# --- Password auth (TEAM INTEL by AKAZATEC) ---
+# Set TEAM_INTEL_PASSWORD to require login. When it is unset/empty, auth is
+# disabled for local use only — always set it for any public deployment.
+# TEAM_INTEL_SECRET (optional) signs session cookies; when unset, the signing
+# key is derived from the password, so changing the password logs everyone out.
+AUTH_PASSWORD = os.environ.get("TEAM_INTEL_PASSWORD", "")
+AUTH_SECRET = os.environ.get("TEAM_INTEL_SECRET", "")
+SESSION_COOKIE = "ti_session"
+SESSION_TTL = 7 * 24 * 3600  # 7 days
+_login_attempts = defaultdict(list)  # ip -> [failure timestamps]
+_login_lock = threading.Lock()
+_LOGIN_MAX_FAILURES = 10
+_LOGIN_WINDOW = 15 * 60  # 15 minutes
+
+
+def _auth_enabled():
+    return bool(AUTH_PASSWORD)
+
+
+def _signing_key():
+    material = AUTH_SECRET or ("team-intel-session:" + AUTH_PASSWORD)
+    return hashlib.sha256(material.encode()).digest()
+
+
+def _make_session_token():
+    exp = int(time.time()) + SESSION_TTL
+    sig = hmac.new(_signing_key(), str(exp).encode(), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def _valid_session_token(token):
+    try:
+        exp_s, sig = token.split(".", 1)
+        exp = int(exp_s)
+    except (ValueError, AttributeError):
+        return False
+    if exp < int(time.time()):
+        return False
+    expected = hmac.new(_signing_key(), exp_s.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
+def _login_page(error=""):
+    err = f'<p class="err">{html.escape(error)}</p>' if error else ""
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEAM INTEL — Login</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050709;color:#e8edf3;font-family:ui-monospace,Menlo,Consolas,monospace;padding:20px}}
+.card{{width:100%;max-width:380px;background:#0b0f14;border:1px solid #2b343f;border-top:3px solid #d7263d;border-radius:12px;padding:32px 28px;box-shadow:0 20px 60px rgba(0,0,0,.6)}}
+.eagle{{font-size:44px;text-align:center}}
+h1{{text-align:center;letter-spacing:4px;margin:8px 0 2px;font-size:26px}}
+.sub{{text-align:center;color:#93a2b2;font-size:12px;letter-spacing:2px;margin-bottom:24px}}
+label{{display:block;font-size:12px;letter-spacing:2px;color:#c8d2df;margin-bottom:8px}}
+.row{{display:flex;gap:8px}}
+input{{flex:1;background:#050709;border:1px solid #2b343f;border-radius:8px;color:#fff;padding:12px;font:inherit;min-width:0}}
+input:focus{{outline:2px solid #d7263d;border-color:transparent}}
+.toggle{{background:#151c24;color:#c8d2df;border:1px solid #2b343f;border-radius:8px;padding:0 14px;cursor:pointer;font:inherit}}
+button.login{{width:100%;margin-top:18px;background:#e8edf3;color:#050709;border:0;border-radius:8px;padding:13px;font:inherit;font-weight:700;letter-spacing:3px;cursor:pointer}}
+button.login:hover{{background:#fff}}
+.err{{background:rgba(215,38,61,.12);border:1px solid #d7263d;color:#ffb3bc;border-radius:8px;padding:10px 12px;font-size:13px}}
+.foot{{text-align:center;color:#687586;font-size:11px;margin-top:20px;line-height:1.6}}
+</style></head><body>
+<form class="card" method="post" action="/login">
+<div class="eagle" aria-hidden="true">🦅</div>
+<h1>TEAM INTEL</h1>
+<div class="sub">BY AKAZATEC · AUTHORIZED ACCESS ONLY</div>
+{err}
+<label for="password">PASSWORD</label>
+<div class="row">
+<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+<button class="toggle" type="button" id="toggle" aria-label="Show password">Show</button>
+</div>
+<button class="login" type="submit">LOGIN</button>
+<div class="foot">Authorized security research, education and defensive investigation only.<br>Based on OSINT Terminal by Rojan Sapkota (MIT License)</div>
+</form>
+<script>
+const p=document.getElementById('password'),t=document.getElementById('toggle');
+t.addEventListener('click',()=>{{const show=p.type==='password';p.type=show?'text':'password';t.textContent=show?'Hide':'Show';p.focus();}});
+</script>
+</body></html>""".encode("utf-8")
 
 # Memoized /api/tools payload (catalog never changes while server runs)
 _tools_gz: bytes | None = None
@@ -348,10 +435,111 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         return self.rfile.read(length) if length else b""
 
+    # --- auth helpers ---
+    def _client_ip(self):
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+        return self.client_address[0] if self.client_address else "unknown"
+
+    def _is_https(self):
+        return self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https"
+
+    def _cookie_value(self, name):
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == name:
+                return value
+        return ""
+
+    def _is_authed(self):
+        if not _auth_enabled():
+            return True
+        return _valid_session_token(self._cookie_value(SESSION_COOKIE))
+
+    def _session_cookie_header(self, value, max_age):
+        parts = [f"{SESSION_COOKIE}={value}", "Path=/", f"Max-Age={max_age}",
+                 "HttpOnly", "SameSite=Lax"]
+        if self._is_https():
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _redirect(self, location, extra_headers=None):
+        self.send_response(303)
+        self.send_header("Location", location)
+        for key, value in (extra_headers or []):
+            self.send_header(key, value)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _send_login(self, error="", code=200):
+        body = _login_page(error)
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _require_auth(self, path):
+        """Return True when the request may continue; otherwise respond and return False."""
+        if self._is_authed():
+            return True
+        if path.startswith("/api/"):
+            self._json({"error": "unauthorized", "login": "/login"}, 401)
+        else:
+            self._redirect("/login")
+        return False
+
+    def _handle_login_post(self):
+        if not _auth_enabled():
+            self._redirect("/")
+            return
+        ip = self._client_ip()
+        now = time.time()
+        with _login_lock:
+            attempts = [t for t in _login_attempts[ip] if now - t < _LOGIN_WINDOW]
+            _login_attempts[ip] = attempts
+            locked = len(attempts) >= _LOGIN_MAX_FAILURES
+        if locked:
+            self._send_login("Too many failed attempts. Try again in 15 minutes.", 429)
+            return
+        form = parse_qs(self._read_body().decode("utf-8", "replace"))
+        supplied = form.get("password", [""])[0]
+        if hmac.compare_digest(supplied, AUTH_PASSWORD):
+            with _login_lock:
+                _login_attempts.pop(ip, None)
+            cookie = self._session_cookie_header(_make_session_token(), SESSION_TTL)
+            self._redirect("/", [("Set-Cookie", cookie)])
+            return
+        with _login_lock:
+            _login_attempts[ip].append(now)
+        time.sleep(0.5)  # slow down password guessing
+        self._send_login("Wrong password. Try again.", 401)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
+
+        if path == "/healthz":
+            self._json({"ok": True})
+            return
+
+        if path == "/login":
+            if self._is_authed():
+                self._redirect("/")
+            else:
+                self._send_login()
+            return
+
+        if path == "/logout":
+            cookie = self._session_cookie_header("", 0)
+            self._redirect("/login", [("Set-Cookie", cookie)])
+            return
+
+        if not self._require_auth(path):
+            return
 
         if path in ("/", "/index.html"):
             try:
@@ -571,6 +759,13 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
+        if path == "/login":
+            self._handle_login_post()
+            return
+
+        if not self._require_auth(path):
+            return
+
         if path == "/api/batch":
             try:
                 body = json.loads(self._read_body())
@@ -605,6 +800,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if not self._require_auth(path):
+            return
 
         if path == "/api/history":
             global _history
@@ -660,8 +858,9 @@ def main():
         return
     os.makedirs(CASES_DIR, exist_ok=True)
     _load_persist()
-    print(f"TEAM INTEL by AKAZATEC on http://localhost:{PORT}  ({len(osint.TOOLS)} tools)", flush=True)
-    ThreadingHTTPServer(("", PORT), Handler).serve_forever()
+    auth_state = "password login ON" if _auth_enabled() else "password login OFF (local use only)"
+    print(f"TEAM INTEL by AKAZATEC on http://localhost:{PORT}  ({len(osint.TOOLS)} tools, {auth_state})", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":
