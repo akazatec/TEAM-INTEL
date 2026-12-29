@@ -226,10 +226,6 @@ To report a vulnerability or a tool that behaves unsafely, see
 
 TEAM INTEL (this edition, branding and UI) is maintained by **AKAZATEC**.
 
-Based on [OSINT Terminal by Rojan Sapkota](https://github.com/RojanSapkota/OSINT-Terminal),
-released under the [MIT License](LICENSE). The original copyright notice in
-`LICENSE` is retained as the MIT License requires.
-
 ## Acknowledgements
 
 Data is sourced from free, public providers including USGS, OpenSky Network,
