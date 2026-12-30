@@ -428,7 +428,7 @@ EXTRA_TOOLS = {
     "maps_contrib": {
         "fn": tool_maps_contrib,
         "label": "Google Maps Reviews Profile",
-        "accepts": ["url", "username"],
+        "accepts": ["maps", "url", "username"],
         "desc": "Maps contrib link/ID se public reviews + photos profile",
     },
     "gmail_reviews": {
