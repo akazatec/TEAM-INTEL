@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TEAM INTEL — Case Investigation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f2f4f8;background:#05070c;background-image:radial-gradient(900px 500px at 15% -10%,rgba(225,29,72,.25),transparent 60%),radial-gradient(900px 500px at 90% 0,rgba(148,163,184,.18),transparent 60%)}
+a{color:#fda4af}.wrap{max-width:1180px;margin:0 auto;padding:18px}
+.glass{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:18px;backdrop-filter:blur(14px);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 18px;flex-wrap:wrap}
+h1{margin:0;font-size:24px;letter-spacing:.04em}h1 span{color:#fb7185}.sub{color:#aeb8c6;font-size:13px;margin-top:3px}
+button,.btn{background:linear-gradient(135deg,#f8fafc,#cbd5e1);color:#0b0f16;border:0;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+button.red{background:linear-gradient(135deg,#fb7185,#e11d48);color:#fff}button.ghost{background:rgba(255,255,255,.08);color:#f2f4f8;border:1px solid rgba(255,255,255,.18)}
+input,select,textarea{width:100%;background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:12px;font-size:16px}
+textarea{min-height:84px;resize:vertical}label{font-size:12px;color:#aeb8c6;display:block;margin:0 0 6px}
+.grid{display:grid;grid-template-columns:360px 1fr;gap:16px;margin-top:16px}.pad{padding:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.stat{padding:14px;text-align:center}.stat b{font-size:26px;display:block}.stat span{color:#aeb8c6;font-size:12px}
+.case{padding:14px;margin-bottom:10px;cursor:pointer}.case.active{outline:2px solid #fb7185}.case h3{margin:0 0 6px;font-size:17px}
+.meta{color:#aeb8c6;font-size:12px}.pill{display:inline-block;padding:3px 9px;border-radius:999px;background:rgba(251,113,133,.16);border:1px solid rgba(251,113,133,.4);font-size:11px;margin-right:6px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.mt{margin-top:12px}
+.entry{padding:13px;margin-bottom:10px}.entry h4{margin:0 0 5px}.entry p{white-space:pre-wrap;word-break:break-word;margin:6px 0;color:#dbe3ee}
+.lock{max-width:430px;margin:9vh auto;padding:26px;text-align:center}.lock .big{font-size:52px}.err{color:#fda4af;min-height:20px}
+.hidden{display:none!important}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.small{font-size:12px;color:#aeb8c6}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.row,.row3{grid-template-columns:1fr}h1{font-size:20px}}
+@media print{body{background:#fff;color:#000}.no-print{display:none!important}.glass{background:#fff;border-color:#ccc;box-shadow:none}}
+</style></head><body>
+<div class="wrap">
+<header class="glass">
+  <div><h1>🦅 TEAM INTEL <span>CASES</span></h1><div class="sub">Case Investigation Dashboard · by AKAZATEC · alag password se protected</div></div>
+  <div class="toolbar no-print"><a class="btn ghost" href="/">← Tools Dashboard</a><button class="ghost" id="lockBtn">🔒 Lock</button></div>
+</header>
+
+<section id="lockView" class="glass lock">
+  <div class="big">🗂️🔐</div><h2 id="lockTitle">Case Password</h2>
+  <p class="sub" id="lockText">Cases kholne ke liye alag case password daalo.</p>
+  <input id="lockPass" type="password" placeholder="Case password" autocomplete="current-password">
+  <input id="lockPass2" class="hidden mt" type="password" placeholder="Password dobara likho" autocomplete="new-password">
+  <p class="err" id="lockErr"></p>
+  <button class="red" id="lockGo" style="width:100%">Unlock Cases</button>
+  <p class="small">Ye password main website password se alag hai. Bhool gaye toh cases nahi khulenge, isliye yaad rakhna.</p>
+</section>
+
+<main id="appView" class="hidden">
+  <div class="stats">
+    <div class="glass stat"><b id="stTotal">0</b><span>Total Cases</span></div>
+    <div class="glass stat"><b id="stOpen">0</b><span>Open</span></div>
+    <div class="glass stat"><b id="stEntries">0</b><span>Total Information</span></div>
+    <div class="glass stat"><b id="stHigh">0</b><span>High Priority</span></div>
+  </div>
+
+  <div class="grid">
+    <aside>
+      <section class="glass pad no-print">
+        <h3 style="margin-top:0">➕ Naya Case</h3>
+        <label>Case title</label><input id="newTitle" placeholder="e.g. Unknown number investigation">
+        <div class="row mt"><div><label>Status</label><select id="newStatus"><option>Open</option><option>In Progress</option><option>Waiting</option><option>Closed</option></select></div>
+        <div><label>Priority</label><select id="newPriority"><option>Normal</option><option>High</option><option>Low</option></select></div></div>
+        <div class="mt"><label>Tags (comma se alag)</label><input id="newTags" placeholder="phone, gmail, location"></div>
+        <div class="mt"><label>Case summary</label><textarea id="newSummary" placeholder="Case kis baare me hai, kya pata karna hai..."></textarea></div>
+        <button class="red mt" id="createCase" style="width:100%">Case Banao</button>
+      </section>
+      <section class="glass pad mt no-print">
+        <label>Case search karo</label><input id="search" placeholder="Naam, number, email, tag...">
+        <div class="toolbar mt"><button class="ghost" id="exportBtn">⬇ Export Backup</button><label class="btn ghost" style="margin:0">⬆ Import<input id="importFile" type="file" accept=".json" class="hidden"></label></div>
+        <p class="small">Free server restart par data ja sakta hai — time-time par Export Backup leke rakhna.</p>
+      </section>
+      <div id="caseList" class="mt"></div>
+    </aside>
+
+    <section class="glass pad" id="detail">
+      <p class="sub">Left side se case choose karo, ya naya case banao. Case ki saari information yahan save hogi.</p>
+    </section>
+  </div>
+
+  <section class="glass pad mt no-print">
+    <h3 style="margin-top:0">🔑 Case Password Section</h3>
+    <div class="row3">
+      <div><label>Current password</label><input id="curPass" type="password"></div>
+      <div><label>Naya password</label><input id="newPass" type="password"></div>
+      <div><label>&nbsp;</label><button id="changePass" style="width:100%">Password Badlo</button></div>
+    </div><p class="err" id="passMsg"></p>
+  </section>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);let cases=[],activeId=null,passwordSet=false;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error');return d}
+async function status(){const d=await api('/api/casevault/status',{});passwordSet=d.password_set;
+ if(!passwordSet){$('lockTitle').textContent='Pehle Case Password Set Karo';$('lockText').textContent='Ye alag password sirf cases ke liye hoga.';$('lockPass2').classList.remove('hidden');$('lockGo').textContent='Password Set Karke Kholna'}
+ if(d.unlocked)openApp()}
+async function openApp(){$('lockView').classList.add('hidden');$('appView').classList.remove('hidden');const d=await api('/api/casevault/data');cases=d.cases||[];render()}
+$('lockGo').onclick=async()=>{try{$('lockErr').textContent='';const p=$('lockPass').value;
+ if(!passwordSet){if(p!==$('lockPass2').value)throw new Error('Dono password same nahi hain');await api('/api/casevault/setup',{password:p});passwordSet=true}
+ else await api('/api/casevault/unlock',{password:p});openApp()}catch(e){$('lockErr').textContent=e.message}};
+$('lockPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('lockGo').click()});
+$('lockBtn').onclick=async()=>{await api('/api/casevault/lock',{});location.reload()};
+async function save(){await api('/api/casevault/data',{cases})}
+function stats(){$('stTotal').textContent=cases.length;$('stOpen').textContent=cases.filter(c=>c.status!=='Closed').length;
+ $('stEntries').textContent=cases.reduce((n,c)=>n+(c.entries||[]).length,0);$('stHigh').textContent=cases.filter(c=>c.priority==='High').length}
+function render(){stats();const q=$('search').value.toLowerCase();
+ $('caseList').innerHTML=cases.filter(c=>JSON.stringify(c).toLowerCase().includes(q)).map(c=>
+ `<article class="glass case ${c.id===activeId?'active':''}" onclick="selectCase('${c.id}')"><h3>${esc(c.title)}</h3>
+ <span class="pill">${esc(c.status)}</span><span class="pill">${esc(c.priority)}</span><span class="meta">${(c.entries||[]).length} information · ${new Date(c.updated).toLocaleString()}</span>
+ <div class="meta mt">${esc(c.summary||'')}</div></article>`).join('')||'<div class="glass pad">Koi case nahi hai.</div>';
+ const c=cases.find(x=>x.id===activeId);if(!c){$('detail').innerHTML='<p class="sub">Left side se case choose karo, ya naya case banao.</p>';return}
+ $('detail').innerHTML=`<h2 style="margin:0">${esc(c.title)}</h2><p class="meta">Case ID: ${esc(c.id)} · Banaya: ${new Date(c.created).toLocaleString()}</p>
+ <span class="pill">${esc(c.status)}</span><span class="pill">${esc(c.priority)}</span>${(c.tags||[]).map(t=>`<span class="pill">#${esc(t)}</span>`).join('')}
+ <p style="white-space:pre-wrap">${esc(c.summary||'')}</p>
+ <div class="row no-print"><div><label>Status badlo</label><select onchange="setField('status',this.value)">${['Open','In Progress','Waiting','Closed'].map(s=>`<option ${s===c.status?'selected':''}>${s}</option>`).join('')}</select></div>
+ <div><label>Priority badlo</label><select onchange="setField('priority',this.value)">${['Normal','High','Low'].map(s=>`<option ${s===c.priority?'selected':''}>${s}</option>`).join('')}</select></div></div>
+ <h3>📌 Information Timeline</h3>
+ ${(c.entries||[]).slice().reverse().map(e=>`<article class="glass entry"><span class="pill">${esc(e.type)}</span><span class="meta">${new Date(e.at).toLocaleString()}</span>
+ <h4>${esc(e.title)}</h4><p>${esc(e.detail)}</p>${e.link?`<a href="${esc(e.link)}" target="_blank" rel="noopener">Link kholo ↗</a>`:''}
+ <div class="no-print mt"><button class="ghost" onclick="delEntry('${e.id}')">Delete</button></div></article>`).join('')||'<p class="sub">Abhi koi information add nahi hui.</p>'}
+ <section class="no-print"><h3>➕ Information Add Karo</h3>
+ <div class="row"><div><label>Type</label><select id="eType"><option>Note</option><option>Person</option><option>Phone</option><option>Email / Gmail</option><option>Username</option><option>Location</option><option>Link / Profile</option><option>Evidence</option><option>Tool Result</option><option>Review / Maps</option></select></div>
+ <div><label>Title</label><input id="eTitle" placeholder="e.g. Number mila"></div></div>
+ <div class="mt"><label>Detail</label><textarea id="eDetail" placeholder="Saari detail yahan likho..."></textarea></div>
+ <div class="mt"><label>Link (agar hai)</label><input id="eLink" placeholder="https://..."></div>
+ <button class="red mt" onclick="addEntry()">Save Information</button>
+ <div class="toolbar mt"><button class="ghost" onclick="window.print()">🖨 Print / PDF</button><button class="ghost" onclick="delCase()">🗑 Case Delete</button></div></section>`}
+window.selectCase=id=>{activeId=id;render()};
+window.setField=async(k,v)=>{const c=cases.find(x=>x.id===activeId);c[k]=v;c.updated=Date.now();await save();render()};
+window.addEntry=async()=>{const c=cases.find(x=>x.id===activeId);const title=$('eTitle').value.trim(),detail=$('eDetail').value.trim();
+ if(!title&&!detail)return alert('Title ya detail likho');c.entries=c.entries||[];c.entries.push({id:Date.now().toString(36),type:$('eType').value,title:title||'Information',detail,link:$('eLink').value.trim(),at:Date.now()});c.updated=Date.now();await save();render()};
+window.delEntry=async id=>{if(!confirm('Ye information delete karein?'))return;const c=cases.find(x=>x.id===activeId);c.entries=c.entries.filter(e=>e.id!==id);c.updated=Date.now();await save();render()};
+window.delCase=async()=>{if(!confirm('Poora case delete karein? Backup nahi hoga.'))return;cases=cases.filter(c=>c.id!==activeId);activeId=null;await save();render()};
+$('createCase').onclick=async()=>{const title=$('newTitle').value.trim();if(!title)return alert('Case title likho');
+ const c={id:'CASE-'+Date.now().toString(36).toUpperCase(),title,status:$('newStatus').value,priority:$('newPriority').value,
+ tags:$('newTags').value.split(',').map(s=>s.trim()).filter(Boolean),summary:$('newSummary').value.trim(),entries:[],created:Date.now(),updated:Date.now()};
+ cases.unshift(c);activeId=c.id;await save();$('newTitle').value=$('newTags').value=$('newSummary').value='';render()};
+$('search').oninput=render;
+$('exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cases},null,2)],{type:'application/json'}));a.download='team-intel-cases-backup.json';a.click()};
+$('importFile').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.cases))throw 0;cases=d.cases;activeId=cases[0]?.id||null;await save();render();alert('Backup import ho gaya')}catch{alert('Sahi backup file nahi hai')}};
+$('changePass').onclick=async()=>{try{await api('/api/casevault/change',{current:$('curPass').value,new:$('newPass').value});$('passMsg').textContent='✅ Case password badal gaya';$('curPass').value=$('newPass').value=''}catch(e){$('passMsg').textContent=e.message}};
+status().catch(e=>$('lockErr').textContent=e.message);
+</script></body></html>
