@@ -11,6 +11,7 @@ import secrets
 import threading
 import time
 import urllib.request
+import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -34,9 +35,12 @@ def _sb(method, path, body=None):
                  "Content-Type": "application/json",
                  "Prefer": "resolution=merge-duplicates,return=minimal"},
                  **({} if SB_KEY.startswith("sb_") else {"Authorization": "Bearer " + SB_KEY})))
-    with urllib.request.urlopen(req, timeout=20) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Supabase {e.code}: {e.read().decode(errors='replace')[:180]}")
 
 
 def persistent():
