@@ -624,12 +624,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/casevault/image/"):
             if not ti_cases.valid_token(self._cookie_value(ti_cases.COOKIE)):
                 self._json({"error": "case password required"}, 401); return
-            fp = ti_cases.image_path(path.rsplit("/", 1)[-1])
-            if not fp:
+            name = path.rsplit("/", 1)[-1]
+            raw = ti_cases.image_bytes(name)
+            if not raw:
                 self.send_error(404); return
-            with open(fp, "rb") as f:
-                raw = f.read()
-            ext = fp.rsplit(".", 1)[-1]
+            ext = name.rsplit(".", 1)[-1]
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg" if ext == "jpg" else f"image/{ext}")
             self.send_header("Cache-Control", "private, max-age=3600")
@@ -860,7 +859,7 @@ class Handler(BaseHTTPRequestHandler):
             ip = self._client_ip()
             unlocked = ti_cases.valid_token(self._cookie_value(ti_cases.COOKIE))
             if action == "status":
-                self._json({"password_set": ti_cases.password_set(), "unlocked": unlocked})
+                self._json({"password_set": ti_cases.password_set(), "unlocked": unlocked, "persistent": ti_cases.persistent()})
                 return
             if action == "lock":
                 self.send_response(200)
