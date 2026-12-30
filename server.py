@@ -621,6 +621,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"cases": ti_cases.get_cases()})
             return
 
+        if path.startswith("/api/casevault/image/"):
+            if not ti_cases.valid_token(self._cookie_value(ti_cases.COOKIE)):
+                self._json({"error": "case password required"}, 401); return
+            fp = ti_cases.image_path(path.rsplit("/", 1)[-1])
+            if not fp:
+                self.send_error(404); return
+            with open(fp, "rb") as f:
+                raw = f.read()
+            ext = fp.rsplit(".", 1)[-1]
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg" if ext == "jpg" else f"image/{ext}")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers(); self.wfile.write(raw)
+            return
+
         if path == "/api/geocode":
             place = qs.get("q", [""])[0].strip()
             hit = ti_extra.geocode_place(place)
@@ -880,6 +896,12 @@ class Handler(BaseHTTPRequestHandler):
             if action == "change":
                 ok, err = ti_cases.change(body.get("current", ""), body.get("new", ""))
                 self._json({"ok": ok} if ok else {"error": err}, 200 if ok else 400); return
+            if action == "upload-image":
+                name = ti_cases.save_image(body.get("data_url", ""))
+                self._json({"ok": True, "image": name} if name else {"error": "image sahi nahi hai ya 4MB se badi hai"}, 200 if name else 400); return
+            if action == "delete-image":
+                ti_cases.delete_image(body.get("image", ""))
+                self._json({"ok": True}); return
             if action == "data":
                 ok = ti_cases.save_cases(body.get("cases", []))
                 self._json({"ok": ok} if ok else {"error": "invalid cases"}, 200 if ok else 400); return
