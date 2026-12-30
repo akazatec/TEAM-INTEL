@@ -95,17 +95,17 @@ def _login_page(error=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TEAM INTEL — Login</title>
 <style>
-*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050709;color:#e8edf3;font-family:ui-monospace,Menlo,Consolas,monospace;padding:20px}}
-.card{{width:100%;max-width:380px;background:#0b0f14;border:1px solid #2b343f;border-top:3px solid #d7263d;border-radius:12px;padding:32px 28px;box-shadow:0 20px 60px rgba(0,0,0,.6)}}
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(800px 500px at 85% -10%,rgba(255,46,77,.28),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(70,120,255,.22),transparent 60%),#030507;color:#e8edf3;font-family:ui-monospace,Menlo,Consolas,monospace;padding:20px}}
+.card{{width:100%;max-width:400px;background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.04));backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.28);border-top:3px solid #ff2e4d;border-radius:24px;padding:36px 30px;box-shadow:0 30px 80px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.25)}}
 .eagle{{font-size:44px;text-align:center}}
 h1{{text-align:center;letter-spacing:4px;margin:8px 0 2px;font-size:26px}}
 .sub{{text-align:center;color:#93a2b2;font-size:12px;letter-spacing:2px;margin-bottom:24px}}
 label{{display:block;font-size:12px;letter-spacing:2px;color:#c8d2df;margin-bottom:8px}}
 .row{{display:flex;gap:8px}}
-input{{flex:1;background:#050709;border:1px solid #2b343f;border-radius:8px;color:#fff;padding:12px;font:inherit;min-width:0}}
+input{{flex:1;background:rgba(3,6,10,.55);border:1px solid rgba(255,255,255,.25);border-radius:14px;color:#fff;padding:12px;font:inherit;min-width:0}}
 input:focus{{outline:2px solid #d7263d;border-color:transparent}}
 .toggle{{background:#151c24;color:#c8d2df;border:1px solid #2b343f;border-radius:8px;padding:0 14px;cursor:pointer;font:inherit}}
-button.login{{width:100%;margin-top:18px;background:#e8edf3;color:#050709;border:0;border-radius:8px;padding:13px;font:inherit;font-weight:700;letter-spacing:3px;cursor:pointer}}
+button.login{{width:100%;margin-top:18px;background:#e8edf3;color:#050709;border:0;border-radius:999px;padding:14px;font:inherit;font-weight:700;letter-spacing:3px;cursor:pointer}}
 button.login:hover{{background:#fff}}
 .err{{background:rgba(215,38,61,.12);border:1px solid #d7263d;color:#ffb3bc;border-radius:8px;padding:10px 12px;font-size:13px}}
 .foot{{text-align:center;color:#687586;font-size:11px;margin-top:20px;line-height:1.6}}
@@ -514,7 +514,7 @@ class Handler(BaseHTTPRequestHandler):
             with _login_lock:
                 _login_attempts.pop(ip, None)
             cookie = self._session_cookie_header(_make_session_token(), SESSION_TTL)
-            self._redirect("/", [("Set-Cookie", cookie)])
+            self._redirect("/?welcome=1", [("Set-Cookie", cookie)])
             return
         with _login_lock:
             _login_attempts[ip].append(now)
