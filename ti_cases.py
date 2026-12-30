@@ -10,6 +10,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
@@ -20,7 +21,36 @@ _lock = threading.Lock()
 _attempts = {}
 
 
+SB_URL = os.environ.get("TI_SUPABASE_URL", "").rstrip("/")
+SB_KEY = os.environ.get("TI_SUPABASE_KEY", "")
+
+
+def _sb(method, path, body=None):
+    req = urllib.request.Request(
+        SB_URL + "/rest/v1/" + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        method=method,
+        headers={"apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY,
+                 "Content-Type": "application/json",
+                 "Prefer": "resolution=merge-duplicates,return=minimal"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+
+def persistent():
+    return bool(SB_URL and SB_KEY)
+
+
 def _load():
+    if persistent():
+        try:
+            rows = _sb("GET", "ti_case_vault?id=eq.1&select=data")
+            if rows:
+                return rows[0]["data"]
+            return {"auth": None, "cases": []}
+        except Exception:
+            pass
     try:
         with open(VAULT_FILE) as f:
             d = json.load(f)
@@ -32,6 +62,9 @@ def _load():
 
 
 def _save(d):
+    if persistent():
+        _sb("POST", "ti_case_vault", {"id": 1, "data": d})
+        return
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = VAULT_FILE + ".tmp"
     with open(tmp, "w") as f:
@@ -146,6 +179,9 @@ def save_image(data_url):
         return None
     ext = {"jpeg": "jpg"}.get(m.group(1), m.group(1))
     name = secrets.token_hex(12) + "." + ext
+    if persistent():
+        _sb("POST", "ti_case_images", {"name": name, "data": base64.b64encode(raw).decode()})
+        return name
     os.makedirs(IMG_DIR, exist_ok=True)
     with open(os.path.join(IMG_DIR, name), "wb") as f:
         f.write(raw)
@@ -159,7 +195,29 @@ def image_path(name):
     return p if os.path.exists(p) else None
 
 
+def image_bytes(name):
+    if not _IMG_RE.match(name or ""):
+        return None
+    if persistent():
+        try:
+            rows = _sb("GET", f"ti_case_images?name=eq.{name}&select=data")
+            return base64.b64decode(rows[0]["data"]) if rows else None
+        except Exception:
+            return None
+    p = image_path(name)
+    if p:
+        with open(p, "rb") as f:
+            return f.read()
+    return None
+
+
 def delete_image(name):
+    if persistent() and _IMG_RE.match(name or ""):
+        try:
+            _sb("DELETE", f"ti_case_images?name=eq.{name}")
+        except Exception:
+            pass
+        return
     p = image_path(name)
     if p:
         os.remove(p)
