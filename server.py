@@ -873,7 +873,10 @@ class Handler(BaseHTTPRequestHandler):
                 if ti_cases.rate_limited(ip):
                     self._json({"error": "Bahut galat try ho gaye. 15 minute baad try karo."}, 429); return
                 if action == "setup":
-                    ok, err = ti_cases.setup(body.get("password", ""))
+                    try:
+                        ok, err = ti_cases.setup(body.get("password", ""))
+                    except Exception as e:
+                        self._json({"error": "Database save fail: " + str(e)[:200]}, 500); return
                 else:
                     ok = ti_cases.verify(body.get("password", ""))
                     err = "Case password galat hai"
