@@ -149,6 +149,10 @@ def tool_gmail_reviews(q):
                  "Agar us bande ka Google profile link ya naam mile, use search karo to uske "
                  "public reviews dikhenge."),
     }
+    contrib = sorted({m.group(0) for item in mentions
+                      for m in [re.search(r"google\.[a-z.]+/maps/contrib/\d{10,32}", item["url"])] if m})
+    if contrib:
+        result["google_maps_contrib_links"] = ["https://www." + c for c in contrib]
     if profile and profile.get("location"):
         result["location"] = profile["location"]
     return result
@@ -382,6 +386,32 @@ def tool_phone_deep(q):
     return result
 
 
+def tool_maps_contrib(q):
+    """Google Maps contributor profile link/ID -> public reviews links.
+    Example: https://www.google.com/maps/contrib/104961482233155143479
+    Google serves reviews only inside its Maps web app (no keyless public
+    API), so this returns the exact profile/reviews/photos links plus
+    public web mentions of the contributor ID."""
+    m = re.search(r"maps/contrib/(\d{10,32})", q) or re.fullmatch(r"\s*(\d{10,32})\s*", q)
+    if not m:
+        return {"input": q,
+                "error": "Google Maps contributor link ya ID likho, jaise https://www.google.com/maps/contrib/104961482233155143479"}
+    cid = m.group(1)
+    base = f"https://www.google.com/maps/contrib/{cid}"
+    mentions = _ddg_search(f'"{cid}"', limit=6)
+    return {
+        "contributor_id": cid,
+        "profile": base,
+        "public_reviews": f"{base}/reviews",
+        "public_photos": f"{base}/photos",
+        "public_mentions": mentions,
+        "note": ("Public Reviews link kholne par us bande ke saare public reviews, "
+                 "ratings aur photos dikhenge. Google ye data kisi keyless API se "
+                 "nahi deta, isliye reviews seedha Google Maps par khulenge — "
+                 "Gmail se ye link apne aap nahi banta, link/ID hona chahiye."),
+    }
+
+
 EXTRA_TOOLS = {
     "email_deep": {
         "fn": tool_email_deep,
@@ -394,6 +424,12 @@ EXTRA_TOOLS = {
         "label": "Phone Deep Intel",
         "accepts": ["phone"],
         "desc": "Spam/breach check, WhatsApp/Telegram/Truecaller links, country pin",
+    },
+    "maps_contrib": {
+        "fn": tool_maps_contrib,
+        "label": "Google Maps Reviews Profile",
+        "accepts": ["url", "username"],
+        "desc": "Maps contrib link/ID se public reviews + photos profile",
     },
     "gmail_reviews": {
         "fn": tool_gmail_reviews,
