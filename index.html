@@ -733,6 +733,7 @@ let runStats = {ok:0, err:0, total:0};
 // ============================================================
 function detect(s){
   s = s.trim();
+  if(/google\.[a-z.]+\/maps\/contrib\/\d{10,32}/i.test(s) || /^\d{18,22}$/.test(s)) return 'maps';
   if(/^https?:\/\/\S+\.(jpe?g|png|gif|webp|bmp|tiff?|heic|svg)(\?\S*)?$/i.test(s)) return 'image';
   if(/^https?:\/\//i.test(s)) return 'url';
   if(/^\.[a-z0-9]{1,10}$/i.test(s)) return 'ext';
