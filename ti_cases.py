@@ -129,3 +129,37 @@ def save_cases(cases):
         d["cases"] = cases
         _save(d)
     return True
+
+# --- case images ---
+import base64
+import re as _re
+IMG_DIR = os.path.join(DATA_DIR, "case_images")
+_IMG_RE = _re.compile(r"^[a-f0-9]{24}\.(jpg|png|webp|gif)$")
+
+
+def save_image(data_url):
+    m = _re.match(r"data:image/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$", data_url or "")
+    if not m:
+        return None
+    raw = base64.b64decode(m.group(2))
+    if len(raw) > 4_000_000:
+        return None
+    ext = {"jpeg": "jpg"}.get(m.group(1), m.group(1))
+    name = secrets.token_hex(12) + "." + ext
+    os.makedirs(IMG_DIR, exist_ok=True)
+    with open(os.path.join(IMG_DIR, name), "wb") as f:
+        f.write(raw)
+    return name
+
+
+def image_path(name):
+    if not _IMG_RE.match(name or ""):
+        return None
+    p = os.path.join(IMG_DIR, name)
+    return p if os.path.exists(p) else None
+
+
+def delete_image(name):
+    p = image_path(name)
+    if p:
+        os.remove(p)
