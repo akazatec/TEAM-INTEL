@@ -21,8 +21,8 @@ _lock = threading.Lock()
 _attempts = {}
 
 
-SB_URL = os.environ.get("TI_SUPABASE_URL", "").rstrip("/")
-SB_KEY = os.environ.get("TI_SUPABASE_KEY", "")
+SB_URL = os.environ.get("TI_SUPABASE_URL", "").strip().rstrip("/")
+SB_KEY = os.environ.get("TI_SUPABASE_KEY", "").strip()
 
 
 def _sb(method, path, body=None):
