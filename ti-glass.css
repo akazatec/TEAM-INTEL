@@ -123,3 +123,5 @@ header{max-width:calc(100vw - 24px)}
   #ti-voice{top:auto;bottom:16px;left:12px;right:auto}
   #ti-welcome{top:70px;width:calc(100vw - 32px);text-align:center;padding:14px 10px}
 }
+/* OSM tiles dark theme (CARTO tiles need an API key, OSM does not) */
+#ti-osm .leaflet-tile{filter:invert(92%) hue-rotate(185deg) brightness(.88) contrast(.92) saturate(.75)}
