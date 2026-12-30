@@ -110,20 +110,24 @@ function render(){stats();const q=$('search').value.toLowerCase();
  <div><label>Priority badlo</label><select onchange="setField('priority',this.value)">${['Normal','High','Low'].map(s=>`<option ${s===c.priority?'selected':''}>${s}</option>`).join('')}</select></div></div>
  <h3>📌 Information Timeline</h3>
  ${(c.entries||[]).slice().reverse().map(e=>`<article class="glass entry"><span class="pill">${esc(e.type)}</span><span class="meta">${new Date(e.at).toLocaleString()}</span>
- <h4>${esc(e.title)}</h4><p>${esc(e.detail)}</p>${e.link?`<a href="${esc(e.link)}" target="_blank" rel="noopener">Link kholo ↗</a>`:''}
+ <h4>${esc(e.title)}</h4><p>${esc(e.detail)}</p>${e.image?`<a href="/api/casevault/image/${esc(e.image)}" target="_blank"><img src="/api/casevault/image/${esc(e.image)}" style="max-width:100%;max-height:420px;border-radius:12px;display:block;margin:8px 0"></a>`:''}${e.link?`<a href="${esc(e.link)}" target="_blank" rel="noopener">Link kholo ↗</a>`:''}
  <div class="no-print mt"><button class="ghost" onclick="delEntry('${e.id}')">Delete</button></div></article>`).join('')||'<p class="sub">Abhi koi information add nahi hui.</p>'}
  <section class="no-print"><h3>➕ Information Add Karo</h3>
- <div class="row"><div><label>Type</label><select id="eType"><option>Note</option><option>Person</option><option>Phone</option><option>Email / Gmail</option><option>Username</option><option>Location</option><option>Link / Profile</option><option>Evidence</option><option>Tool Result</option><option>Review / Maps</option></select></div>
+ <div class="row"><div><label>Type</label><select id="eType"><option>Note</option><option>Person</option><option>Phone</option><option>Email / Gmail</option><option>Username</option><option>Location</option><option>Link / Profile</option><option>Evidence</option><option>Tool Result</option><option>Review / Maps</option><option>Image / Photo</option></select></div>
  <div><label>Title</label><input id="eTitle" placeholder="e.g. Number mila"></div></div>
  <div class="mt"><label>Detail</label><textarea id="eDetail" placeholder="Saari detail yahan likho..."></textarea></div>
  <div class="mt"><label>Link (agar hai)</label><input id="eLink" placeholder="https://..."></div>
+ <div class="mt"><label>🖼 Image / Photo add karo (screenshot, profile photo, evidence)</label><input id="eImage" type="file" accept="image/*"><img id="ePreview" class="hidden" style="max-width:100%;border-radius:12px;margin-top:8px"></div>
  <button class="red mt" onclick="addEntry()">Save Information</button>
  <div class="toolbar mt"><button class="ghost" onclick="window.print()">🖨 Print / PDF</button><button class="ghost" onclick="delCase()">🗑 Case Delete</button></div></section>`}
 window.selectCase=id=>{activeId=id;render()};
 window.setField=async(k,v)=>{const c=cases.find(x=>x.id===activeId);c[k]=v;c.updated=Date.now();await save();render()};
-window.addEntry=async()=>{const c=cases.find(x=>x.id===activeId);const title=$('eTitle').value.trim(),detail=$('eDetail').value.trim();
- if(!title&&!detail)return alert('Title ya detail likho');c.entries=c.entries||[];c.entries.push({id:Date.now().toString(36),type:$('eType').value,title:title||'Information',detail,link:$('eLink').value.trim(),at:Date.now()});c.updated=Date.now();await save();render()};
-window.delEntry=async id=>{if(!confirm('Ye information delete karein?'))return;const c=cases.find(x=>x.id===activeId);c.entries=c.entries.filter(e=>e.id!==id);c.updated=Date.now();await save();render()};
+async function imageDataUrl(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const max=1600,sc=Math.min(1,max/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);res(cv.toDataURL('image/jpeg',0.85))};img.onerror=rej;img.src=URL.createObjectURL(file)})}
+window.addEntry=async()=>{const c=cases.find(x=>x.id===activeId);const title=$('eTitle').value.trim(),detail=$('eDetail').value.trim();const file=$('eImage').files[0];
+ if(!title&&!detail&&!file)return alert('Title, detail ya image — kuch toh add karo');let image='';
+ try{if(file){const up=await api('/api/casevault/upload-image',{data_url:await imageDataUrl(file)});image=up.image}}catch(e){return alert(e.message)}
+ c.entries=c.entries||[];c.entries.push({id:Date.now().toString(36),type:file?'Image / Photo':$('eType').value,title:title||(file?'Photo':'Information'),detail,link:$('eLink').value.trim(),image,at:Date.now()});c.updated=Date.now();await save();render()};
+window.delEntry=async id=>{if(!confirm('Ye information delete karein?'))return;const c=cases.find(x=>x.id===activeId);const e=c.entries.find(x=>x.id===id);if(e&&e.image)api('/api/casevault/delete-image',{image:e.image}).catch(()=>{});c.entries=c.entries.filter(e=>e.id!==id);c.updated=Date.now();await save();render()};
 window.delCase=async()=>{if(!confirm('Poora case delete karein? Backup nahi hoga.'))return;cases=cases.filter(c=>c.id!==activeId);activeId=null;await save();render()};
 $('createCase').onclick=async()=>{const title=$('newTitle').value.trim();if(!title)return alert('Case title likho');
  const c={id:'CASE-'+Date.now().toString(36).toUpperCase(),title,status:$('newStatus').value,priority:$('newPriority').value,
@@ -133,5 +137,6 @@ $('search').oninput=render;
 $('exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cases},null,2)],{type:'application/json'}));a.download='team-intel-cases-backup.json';a.click()};
 $('importFile').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.cases))throw 0;cases=d.cases;activeId=cases[0]?.id||null;await save();render();alert('Backup import ho gaya')}catch{alert('Sahi backup file nahi hai')}};
 $('changePass').onclick=async()=>{try{await api('/api/casevault/change',{current:$('curPass').value,new:$('newPass').value});$('passMsg').textContent='✅ Case password badal gaya';$('curPass').value=$('newPass').value=''}catch(e){$('passMsg').textContent=e.message}};
+document.addEventListener('change',e=>{if(e.target.id==='eImage'&&e.target.files[0]){const p=$('ePreview');p.src=URL.createObjectURL(e.target.files[0]);p.classList.remove('hidden')}});
 status().catch(e=>$('lockErr').textContent=e.message);
 </script></body></html>
