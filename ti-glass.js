@@ -18,7 +18,7 @@ function tiInitMap(){
     css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
     var js=document.createElement('script');js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
     js.onload=function(){
-      tiMap=L.map('ti-osm',{worldCopyJump:true}).setView([22.57,88.36],3);
+      tiMap=L.map('ti-osm',{worldCopyJump:true,scrollWheelZoom:false,dragging:window.innerWidth>900}).setView([22.57,88.36],3);
       L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
         maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; CARTO'
       }).addTo(tiMap);
