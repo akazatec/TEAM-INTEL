@@ -135,7 +135,7 @@ $('createCase').onclick=async()=>{const title=$('newTitle').value.trim();if(!tit
  cases.unshift(c);activeId=c.id;await save();$('newTitle').value=$('newTags').value=$('newSummary').value='';render()};
 $('search').oninput=render;
 $('exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cases},null,2)],{type:'application/json'}));a.download='team-intel-cases-backup.json';a.click()};
-$('importFile').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.cases))throw 0;cases=d.cases;activeId=cases[0]?.id||null;await save();render();alert('Backup import ho gaya')}catch{alert('Sahi backup file nahi hai')}};
+$('importFile').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.cases))throw 0;const ids=new Set(cases.map(c=>c.id));d.cases.forEach(c=>{const i=cases.findIndex(x=>x.id===c.id);if(i>=0)cases[i]=c;else cases.push(c)});activeId=d.cases[0]?.id||activeId;await save();render();alert('Backup import ho gaya')}catch{alert('Sahi backup file nahi hai')}};
 $('changePass').onclick=async()=>{try{await api('/api/casevault/change',{current:$('curPass').value,new:$('newPass').value});$('passMsg').textContent='✅ Case password badal gaya';$('curPass').value=$('newPass').value=''}catch(e){$('passMsg').textContent=e.message}};
 document.addEventListener('change',e=>{if(e.target.id==='eImage'&&e.target.files[0]){const p=$('ePreview');p.src=URL.createObjectURL(e.target.files[0]);p.classList.remove('hidden')}});
 status().catch(e=>$('lockErr').textContent=e.message);
