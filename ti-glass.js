@@ -198,3 +198,8 @@ btn.addEventListener('click',function(){
 panel.querySelector('#ti-chat-x').addEventListener('click',function(){panel.classList.remove('open')});
 panel.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var q=input.value.trim();if(!q)return;input.value='';ask(q);});
 })();
+
+/* Case Investigation dashboard link */
+(function(){var a=document.createElement('a');a.href='/cases';a.textContent='🗂 Cases';a.title='Case Investigation Dashboard';
+a.style.cssText='position:fixed;left:14px;bottom:64px;z-index:9998;background:rgba(20,24,34,.82);color:#fff;border:1px solid rgba(255,255,255,.25);padding:10px 14px;border-radius:999px;font:700 14px system-ui;text-decoration:none;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.45)';
+document.body.appendChild(a);})();
