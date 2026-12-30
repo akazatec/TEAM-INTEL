@@ -24,6 +24,21 @@ _attempts = {}
 
 SB_URL = os.environ.get("TI_SUPABASE_URL", "").strip().rstrip("/")
 SB_KEY = os.environ.get("TI_SUPABASE_KEY", "").strip()
+DB_URL = os.environ.get("TI_DATABASE_URL", "").strip()
+if DB_URL.startswith("postgres://"):
+    DB_URL = "postgresql://" + DB_URL[len("postgres://"):]
+
+
+def _db(sql, params=(), fetch=False):
+    import psycopg2
+    conn = psycopg2.connect(DB_URL, connect_timeout=15)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                return cur.fetchone() if fetch else None
+    finally:
+        conn.close()
 
 
 def _sb(method, path, body=None):
@@ -44,10 +59,16 @@ def _sb(method, path, body=None):
 
 
 def persistent():
-    return bool(SB_URL and SB_KEY)
+    return bool(DB_URL) or bool(SB_URL and SB_KEY)
 
 
 def _load():
+    if DB_URL:
+        try:
+            row = _db("select data from ti_case_vault where id=1", fetch=True)
+            return row[0] if row else {"auth": None, "cases": []}
+        except Exception:
+            pass
     if persistent():
         try:
             rows = _sb("GET", "ti_case_vault?id=eq.1&select=data")
@@ -67,6 +88,9 @@ def _load():
 
 
 def _save(d):
+    if DB_URL:
+        _db("insert into ti_case_vault(id,data) values(1,%s::jsonb) on conflict(id) do update set data=excluded.data", (json.dumps(d),))
+        return
     if persistent():
         _sb("POST", "ti_case_vault", {"id": 1, "data": d})
         return
@@ -184,6 +208,9 @@ def save_image(data_url):
         return None
     ext = {"jpeg": "jpg"}.get(m.group(1), m.group(1))
     name = secrets.token_hex(12) + "." + ext
+    if DB_URL:
+        _db("insert into ti_case_images(name,data) values(%s,%s) on conflict(name) do update set data=excluded.data", (name, base64.b64encode(raw).decode()))
+        return name
     if persistent():
         _sb("POST", "ti_case_images", {"name": name, "data": base64.b64encode(raw).decode()})
         return name
@@ -203,6 +230,12 @@ def image_path(name):
 def image_bytes(name):
     if not _IMG_RE.match(name or ""):
         return None
+    if DB_URL:
+        try:
+            row = _db("select data from ti_case_images where name=%s", (name,), fetch=True)
+            return base64.b64decode(row[0]) if row else None
+        except Exception:
+            return None
     if persistent():
         try:
             rows = _sb("GET", f"ti_case_images?name=eq.{name}&select=data")
@@ -217,6 +250,12 @@ def image_bytes(name):
 
 
 def delete_image(name):
+    if DB_URL and _IMG_RE.match(name or ""):
+        try:
+            _db("delete from ti_case_images where name=%s", (name,))
+        except Exception:
+            pass
+        return
     if persistent() and _IMG_RE.match(name or ""):
         try:
             _sb("DELETE", f"ti_case_images?name=eq.{name}")
