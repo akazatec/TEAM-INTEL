@@ -40,6 +40,7 @@ from collections import defaultdict
 
 import osint
 import ti_extra
+import ti_cases
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
@@ -598,6 +599,28 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
+        if path in ("/cases", "/cases.html"):
+            try:
+                with open(os.path.join(HERE, "cases.html"), "rb") as f:
+                    raw = f.read()
+            except OSError:
+                self.send_error(500, "cases.html missing")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path == "/api/casevault/data":
+            if not ti_cases.valid_token(self._cookie_value(ti_cases.COOKIE)):
+                self._json({"error": "case password required"}, 401)
+                return
+            self._json({"cases": ti_cases.get_cases()})
+            return
+
         if path == "/api/geocode":
             place = qs.get("q", [""])[0].strip()
             hit = ti_extra.geocode_place(place)
@@ -811,6 +834,56 @@ class Handler(BaseHTTPRequestHandler):
 
         if not self._require_auth(path):
             return
+
+        if path.startswith("/api/casevault/"):
+            try:
+                body = json.loads(self._read_body() or b"{}")
+            except Exception:
+                body = {}
+            action = path.rsplit("/", 1)[-1]
+            ip = self._client_ip()
+            unlocked = ti_cases.valid_token(self._cookie_value(ti_cases.COOKIE))
+            if action == "status":
+                self._json({"password_set": ti_cases.password_set(), "unlocked": unlocked})
+                return
+            if action == "lock":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", f"{ti_cases.COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+                body_b = b'{"ok": true}'
+                self.send_header("Content-Length", str(len(body_b)))
+                self.end_headers(); self.wfile.write(body_b)
+                return
+            if action in ("setup", "unlock"):
+                if ti_cases.rate_limited(ip):
+                    self._json({"error": "Bahut galat try ho gaye. 15 minute baad try karo."}, 429); return
+                if action == "setup":
+                    ok, err = ti_cases.setup(body.get("password", ""))
+                else:
+                    ok = ti_cases.verify(body.get("password", ""))
+                    err = "Case password galat hai"
+                if not ok:
+                    ti_cases.record_failure(ip); time.sleep(0.5)
+                    self._json({"error": err}, 401); return
+                ti_cases.clear_failures(ip)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                cookie = f"{ti_cases.COOKIE}={ti_cases.make_token()}; Path=/; Max-Age={ti_cases.TTL}; HttpOnly; SameSite=Lax"
+                if self._is_https(): cookie += "; Secure"
+                self.send_header("Set-Cookie", cookie)
+                body_b = b'{"ok": true}'
+                self.send_header("Content-Length", str(len(body_b)))
+                self.end_headers(); self.wfile.write(body_b)
+                return
+            if not unlocked:
+                self._json({"error": "case password required"}, 401); return
+            if action == "change":
+                ok, err = ti_cases.change(body.get("current", ""), body.get("new", ""))
+                self._json({"ok": ok} if ok else {"error": err}, 200 if ok else 400); return
+            if action == "data":
+                ok = ti_cases.save_cases(body.get("cases", []))
+                self._json({"ok": ok} if ok else {"error": "invalid cases"}, 200 if ok else 400); return
+            self._json({"error": "unknown action"}, 404); return
 
         if path == "/api/batch":
             try:
