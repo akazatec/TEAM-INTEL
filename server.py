@@ -569,6 +569,22 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if path in ("/ti-glass.css", "/ti-glass.js"):
+            fname = path.lstrip("/")
+            try:
+                with open(os.path.join(HERE, fname), "rb") as f:
+                    raw = f.read()
+            except OSError:
+                self.send_error(404, "not found")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css; charset=utf-8" if fname.endswith(".css") else "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
         if path == "/api/tools":
             plain, gz = _tools_payload()
             body = gz if self._accepts_gz() else plain
