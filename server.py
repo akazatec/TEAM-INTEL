@@ -39,6 +39,7 @@ from urllib.parse import urlparse, parse_qs
 from collections import defaultdict
 
 import osint
+import ti_extra
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
@@ -129,6 +130,18 @@ t.addEventListener('click',()=>{{const show=p.type==='password';p.type=show?'tex
 </script>
 </body></html>""".encode("utf-8")
 
+
+def _catalog():
+    cat = osint.catalog()
+    cat.update(ti_extra.catalog())
+    return cat
+
+
+def _run_tool(tool, query):
+    if tool in ti_extra.EXTRA_TOOLS:
+        return ti_extra.run(tool, query)
+    return osint.run(tool, query)
+
 # Memoized /api/tools payload (catalog never changes while server runs)
 _tools_gz: bytes | None = None
 _tools_plain: bytes | None = None
@@ -136,7 +149,7 @@ _tools_plain: bytes | None = None
 def _tools_payload():
     global _tools_gz, _tools_plain
     if _tools_plain is None:
-        _tools_plain = json.dumps(osint.catalog(), default=str).encode()
+        _tools_plain = json.dumps(_catalog(), default=str).encode()
         _tools_gz = gzip.compress(_tools_plain, compresslevel=6)
     return _tools_plain, _tools_gz
 
@@ -384,7 +397,7 @@ def _run_health_check(force=False):
     if not force and time.time() - _health_cache["ts"] < _HEALTH_TTL:
         return _health_cache["data"]
 
-    catalog = osint.catalog()
+    catalog = _catalog()
     results = {}
 
     def check(tool, meta):
@@ -394,7 +407,7 @@ def _run_health_check(force=False):
         q = _FIXTURES[fixture_type]
         t0 = time.time()
         try:
-            res = osint.run(tool, q)
+            res = _run_tool(tool, q)
             ms = int((time.time() - t0) * 1000)
             ok = "error" not in res and "note" not in res  # note = key missing
             return tool, {"ok": ok, "ms": ms, "error": res.get("error") or res.get("note")}
@@ -585,6 +598,19 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
+        if path == "/api/geocode":
+            place = qs.get("q", [""])[0].strip()
+            hit = ti_extra.geocode_place(place)
+            self._json(hit or {"error": "place not found", "query": place},
+                       200 if hit else 404)
+            return
+
+        if path == "/api/locate-ip":
+            hit = ti_extra.locate_ip(qs.get("ip", [""])[0])
+            self._json(hit or {"error": "ip location not found"},
+                       200 if hit else 404)
+            return
+
         if path == "/api/tools":
             plain, gz = _tools_payload()
             body = gz if self._accepts_gz() else plain
@@ -610,7 +636,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(cached)
                 return
             t0 = time.time()
-            result = osint.run(tool, q)
+            result = _run_tool(tool, q)
             ms = int((time.time() - t0) * 1000)
             _stats[tool]["count"] += 1
             _stats[tool]["total_ms"] += ms
@@ -850,7 +876,7 @@ class Handler(BaseHTTPRequestHandler):
             if "tool" not in item or "query" not in item:
                 return None
             t0 = time.time()
-            res = osint.run(item["tool"], item["query"])
+            res = _run_tool(item["tool"], item["query"])
             ms = int((time.time() - t0) * 1000)
             _stats[item["tool"]]["count"] += 1
             _stats[item["tool"]]["total_ms"] += ms
@@ -871,7 +897,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     if "--selftest" in sys.argv:
-        cat = osint.catalog()
+        cat = _catalog()
         assert len(cat) >= 10, f"expected 10+ tools, got {len(cat)}"
         assert osint.run("nope", "x") == {"error": "unknown tool: nope"}
         print(f"SELFTEST OK ({len(cat)} tools registered)")
@@ -879,7 +905,7 @@ def main():
     os.makedirs(CASES_DIR, exist_ok=True)
     _load_persist()
     auth_state = "password login ON" if _auth_enabled() else "password login OFF (local use only)"
-    print(f"TEAM INTEL by AKAZATEC on http://localhost:{PORT}  ({len(osint.TOOLS)} tools, {auth_state})", flush=True)
+    print(f"TEAM INTEL by AKAZATEC on http://localhost:{PORT}  ({len(_catalog())} tools, {auth_state})", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 
