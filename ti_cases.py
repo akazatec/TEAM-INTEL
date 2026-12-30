@@ -30,9 +30,10 @@ def _sb(method, path, body=None):
         SB_URL + "/rest/v1/" + path,
         data=json.dumps(body).encode() if body is not None else None,
         method=method,
-        headers={"apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY,
+        headers=dict({"apikey": SB_KEY,
                  "Content-Type": "application/json",
-                 "Prefer": "resolution=merge-duplicates,return=minimal"})
+                 "Prefer": "resolution=merge-duplicates,return=minimal"},
+                 **({} if SB_KEY.startswith("sb_") else {"Authorization": "Bearer " + SB_KEY})))
     with urllib.request.urlopen(req, timeout=20) as r:
         raw = r.read()
         return json.loads(raw) if raw else None
